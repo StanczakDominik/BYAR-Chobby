@@ -84,6 +84,9 @@ function Lobby:_CallListeners(event, ...)
 	-- Get reusable dispatch slot for current recursion depth
 	_callDepth = _callDepth + 1
 	local depth = _callDepth
+	if depth >= 2 then
+		Spring.Echo("[FreezeDebug] _CallListeners nesting depth=" .. depth .. " event=" .. tostring(event))
+	end
 	local slot = _dispatchSlots[depth]
 	if not slot then
 		slot = _makeSlot()

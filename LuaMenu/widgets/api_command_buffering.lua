@@ -173,9 +173,15 @@ function widget:Update()
 
 	lobby.bufferCommandsEnabled = false
 
+	-- Freeze-investigation: start counting UI invalidations
+	_G._freezeDebugCountInvalidations = true
+	_G._freezeDebugInvalidationCount = 0
+
 	-- Compact buffer once before draining starts (removes redundant commands)
 	if lobby.commandBuffer and lobby.bufferExecutionPos == 0 then
+		local t0 = Spring.GetTimer()
 		CompactBuffer(lobby)
+		Spring.Echo("[Command Buffering] CompactBuffer took " .. string.format("%.3f", Spring.DiffTimers(Spring.GetTimer(), t0)) .. "s")
 	end
 
 	local repetitions = 1
@@ -183,6 +189,12 @@ function widget:Update()
 	while Spring.DiffTimers(Spring.GetTimer(), startTime) < 0.05 and lobby:ProcessBuffer() do
 		repetitions = repetitions + 1
 	end
+	local processTime = Spring.DiffTimers(Spring.GetTimer(), startTime)
+
+	-- Freeze-investigation: stop counting, log stats
+	_G._freezeDebugCountInvalidations = false
+	local invalidationCount = _G._freezeDebugInvalidationCount
+	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations")
 
 	lobby.bufferCommandsEnabled = lobby.commandsInBuffer and (lobby.commandsInBuffer > 0)
 end

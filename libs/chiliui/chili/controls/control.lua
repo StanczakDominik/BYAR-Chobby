@@ -937,6 +937,10 @@ function Control:Invalidate()
 	self._needRedraw = true
 	self._needRedrawSelf = nil
 	self:RequestUpdate()
+	-- Freeze-investigation instrumentation
+	if _G._freezeDebugCountInvalidations then
+		_G._freezeDebugInvalidationCount = _G._freezeDebugInvalidationCount + 1
+	end
 end
 
 --- Requests a redraw of the control.
@@ -944,6 +948,10 @@ function Control:InvalidateSelf()
 	self._needRedraw = true
 	self._needRedrawSelf = true
 	self:RequestUpdate()
+	-- Freeze-investigation instrumentation
+	if _G._freezeDebugCountInvalidations then
+		_G._freezeDebugInvalidationCount = _G._freezeDebugInvalidationCount + 1
+	end
 end
 
 --// =============================================================================
