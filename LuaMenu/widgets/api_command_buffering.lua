@@ -194,7 +194,11 @@ function widget:Update()
 	-- Freeze-investigation: stop counting, log stats
 	_G._freezeDebugCountInvalidations = false
 	local invalidationCount = _G._freezeDebugInvalidationCount
-	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations")
+	local cacheHits = _G._freezeDebugCacheHits or 0
+	local cacheMisses = _G._freezeDebugCacheMisses or 0
+	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations, listener cache hits=" .. cacheHits .. " misses=" .. cacheMisses)
+	_G._freezeDebugCacheHits = 0
+	_G._freezeDebugCacheMisses = 0
 
 	lobby.bufferCommandsEnabled = lobby.commandsInBuffer and (lobby.commandsInBuffer > 0)
 end

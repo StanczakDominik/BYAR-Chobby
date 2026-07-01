@@ -13,10 +13,11 @@ function Lobby:AddListener(event, listener)
 		self.listeners[event] = eventListeners
 	end
 	table.insert(eventListeners, listener)
-	-- Invalidate cached listener copy for this event
-	if self._listenerCache then
-		self._listenerCache[event] = nil
+	-- Bump generation counter so cached listener copy becomes stale
+	if not self._listenerGen then
+		self._listenerGen = {}
 	end
+	self._listenerGen[event] = (self._listenerGen[event] or 0) + 1
 end
 
 function Lobby:RemoveListener(event, listener)
@@ -27,10 +28,11 @@ function Lobby:RemoveListener(event, listener)
 				if #self.listeners[event] == 0 then
 					self.listeners[event] = nil
 				end
-				-- Invalidate cached listener copy for this event
-				if self._listenerCache then
-					self._listenerCache[event] = nil
+				-- Bump generation counter so cached listener copy becomes stale
+				if not self._listenerGen then
+					self._listenerGen = {}
 				end
+				self._listenerGen[event] = (self._listenerGen[event] or 0) + 1
 				break
 			end
 		end
@@ -69,16 +71,28 @@ function Lobby:_CallListeners(event, ...)
 		return nil -- no event listeners
 	end
 
-	-- Use cached listener copy when available (invalidated by AddListener/RemoveListener)
+	-- Use cached listener copy when available.
+	-- Cache is keyed by generation counter: AddListener/RemoveListener bump the counter,
+	-- making the cached copy stale. This avoids the nil-invalidation race that could
+	-- leave stale cached arrays in place during bulk command processing.
 	local lc = self._listenerCache
 	if not lc then
 		lc = {}
 		self._listenerCache = lc
 	end
-	local eventListeners = lc[event]
-	if not eventListeners then
+	local currentGen = self._listenerGen and self._listenerGen[event] or 0
+	local cached = lc[event]
+	local eventListeners
+	if cached and cached.gen == currentGen then
+		eventListeners = cached.listeners
+		-- TEMP: freeze investigation — cache hit/miss stats
+		_G._freezeDebugCacheHits = (_G._freezeDebugCacheHits or 0) + 1
+	else
 		eventListeners = ShallowCopy(self.listeners[event])
-		lc[event] = eventListeners
+		cached = { gen = currentGen, listeners = eventListeners }
+		lc[event] = cached
+		-- TEMP: freeze investigation — cache hit/miss stats
+		_G._freezeDebugCacheMisses = (_G._freezeDebugCacheMisses or 0) + 1
 	end
 
 	-- Get reusable dispatch slot for current recursion depth
