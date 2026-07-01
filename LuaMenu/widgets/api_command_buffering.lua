@@ -173,9 +173,11 @@ function widget:Update()
 
 	lobby.bufferCommandsEnabled = false
 
-	-- Freeze-investigation: start counting UI invalidations
 	_G._freezeDebugCountInvalidations = true
 	_G._freezeDebugInvalidationCount = 0
+	_G._freezeDebugInvalidationUnique = setmetatable({}, { __mode = "k" })
+	_G._freezeDebugInvalidationUniqueCount = 0
+	_G._freezeDebugInvalidationHotspots = {}
 
 	-- Compact buffer once before draining starts (removes redundant commands)
 	if lobby.commandBuffer and lobby.bufferExecutionPos == 0 then
@@ -184,22 +186,35 @@ function widget:Update()
 		Spring.Echo("[Command Buffering] CompactBuffer took " .. string.format("%.3f", Spring.DiffTimers(Spring.GetTimer(), t0)) .. "s")
 	end
 
-	local repetitions = 1
+	local repetitions = 0
 	local startTime = Spring.GetTimer()
 	while Spring.DiffTimers(Spring.GetTimer(), startTime) < 0.05 and lobby:ProcessBuffer() do
 		repetitions = repetitions + 1
 	end
 	local processTime = Spring.DiffTimers(Spring.GetTimer(), startTime)
 
-	-- Freeze-investigation: stop counting, log stats
 	_G._freezeDebugCountInvalidations = false
-	local invalidationCount = _G._freezeDebugInvalidationCount
+	local invalidationCount = _G._freezeDebugInvalidationCount or 0
+	local uniqueInvalidationCount = _G._freezeDebugInvalidationUniqueCount or 0
 	local cacheHits = _G._freezeDebugCacheHits or 0
 	local cacheMisses = _G._freezeDebugCacheMisses or 0
-	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations, listener cache hits=" .. cacheHits .. " misses=" .. cacheMisses)
+	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations (" .. uniqueInvalidationCount .. " unique), listener cache hits=" .. cacheHits .. " misses=" .. cacheMisses)
 	if invalidationCount > 500 then
-		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500) — this may cause VSync/frame-rate issues")
+		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500); throttling Chili updates to 500 per frame")
+		_G._freezeDebugMaxChiliUpdates = 500
+		_G._freezeDebugThrottleChiliUpdateFrames = math.max(_G._freezeDebugThrottleChiliUpdateFrames or 0, 60)
+		local hotspotList = {}
+		local hotspots = _G._freezeDebugInvalidationHotspots or {}
+		for key, count in pairs(hotspots) do
+			hotspotList[#hotspotList + 1] = { key = key, count = count }
+		end
+		table.sort(hotspotList, function(a, b) return a.count > b.count end)
+		for i = 1, math.min(5, #hotspotList) do
+			Spring.Echo("[FreezeDebug] UI invalidation hotspot #" .. i .. ": " .. hotspotList[i].count .. "x " .. hotspotList[i].key)
+		end
 	end
+	_G._freezeDebugInvalidationUnique = nil
+	_G._freezeDebugInvalidationHotspots = nil
 	_G._freezeDebugCacheHits = 0
 	_G._freezeDebugCacheMisses = 0
 

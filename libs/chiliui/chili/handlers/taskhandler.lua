@@ -85,9 +85,14 @@ end
 function TaskHandler.Update()
 	--// type1: run it for all current tasks
 	local cnt = objectsCount
+	local updateCap = _G._freezeDebugThrottleChiliUpdateFrames and _G._freezeDebugThrottleChiliUpdateFrames > 0 and _G._freezeDebugMaxChiliUpdates
+	local processCount = cnt
+	if updateCap and cnt > updateCap then
+		processCount = updateCap
+	end
 	objectsCount = 0 --// clear the array, so all objects needs to reinsert themselves when they want to get called again
 	objects, objects2 = objects2, objects
-	for i = 1, cnt do
+	for i = 1, processCount do
 		local obj = objects2[i]
 		if (obj) and (not obj.disposed) then
 			obj.__inUpdateQueue = false
@@ -97,6 +102,22 @@ function TaskHandler.Update()
 			end
 		end
 		objects2[i] = nil --// clear processed entries so weak refs can be collected
+	end
+	local deferred = 0
+	for i = processCount + 1, cnt do
+		local obj = objects2[i]
+		if (obj) and (not obj.disposed) then
+			objectsCount = objectsCount + 1
+			objects[objectsCount] = obj
+			deferred = deferred + 1
+		end
+		objects2[i] = nil
+	end
+	if updateCap then
+		_G._freezeDebugThrottleChiliUpdateFrames = math.max((_G._freezeDebugThrottleChiliUpdateFrames or 1) - 1, 0)
+		if deferred > 0 then
+			Spring.Echo("[FreezeDebug] Chili TaskHandler processed " .. processCount .. "/" .. cnt .. " updates, deferred " .. deferred .. " (cap " .. updateCap .. ")")
+		end
 	end
 
 	--// type2: endless loop until job is done

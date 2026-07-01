@@ -932,15 +932,32 @@ end
 
 --// =============================================================================
 
+local function TrackFreezeDebugInvalidation(self, mode)
+	if not _G._freezeDebugCountInvalidations then
+		return
+	end
+	_G._freezeDebugInvalidationCount = (_G._freezeDebugInvalidationCount or 0) + 1
+	local unique = _G._freezeDebugInvalidationUnique
+	if unique and not unique[self] then
+		unique[self] = true
+		_G._freezeDebugInvalidationUniqueCount = (_G._freezeDebugInvalidationUniqueCount or 0) + 1
+	end
+	local hotspots = _G._freezeDebugInvalidationHotspots
+	if hotspots then
+		local info = debug.getinfo(3, "Sl") or debug.getinfo(2, "Sl")
+		local source = info and info.short_src or "unknown"
+		local line = info and info.currentline or 0
+		local key = source .. ":" .. line .. " " .. tostring(self.classname or "control") .. " " .. tostring(self.name or "") .. " " .. mode
+		hotspots[key] = (hotspots[key] or 0) + 1
+	end
+end
+
 --- Requests a redraw of the control.
 function Control:Invalidate()
 	self._needRedraw = true
 	self._needRedrawSelf = nil
 	self:RequestUpdate()
-	-- Freeze-investigation instrumentation
-	if _G._freezeDebugCountInvalidations then
-		_G._freezeDebugInvalidationCount = _G._freezeDebugInvalidationCount + 1
-	end
+	TrackFreezeDebugInvalidation(self, "full")
 end
 
 --- Requests a redraw of the control.
@@ -948,10 +965,7 @@ function Control:InvalidateSelf()
 	self._needRedraw = true
 	self._needRedrawSelf = true
 	self:RequestUpdate()
-	-- Freeze-investigation instrumentation
-	if _G._freezeDebugCountInvalidations then
-		_G._freezeDebugInvalidationCount = _G._freezeDebugInvalidationCount + 1
-	end
+	TrackFreezeDebugInvalidation(self, "self")
 end
 
 --// =============================================================================
