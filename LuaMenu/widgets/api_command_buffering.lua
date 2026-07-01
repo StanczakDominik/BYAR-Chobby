@@ -197,6 +197,9 @@ function widget:Update()
 	local cacheHits = _G._freezeDebugCacheHits or 0
 	local cacheMisses = _G._freezeDebugCacheMisses or 0
 	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations, listener cache hits=" .. cacheHits .. " misses=" .. cacheMisses)
+	if invalidationCount > 500 then
+		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500) — this may cause VSync/frame-rate issues")
+	end
 	_G._freezeDebugCacheHits = 0
 	_G._freezeDebugCacheMisses = 0
 
