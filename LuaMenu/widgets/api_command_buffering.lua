@@ -160,6 +160,9 @@ function widget:ActivateGame()
 	--WG.BattleRoomWindow.ClearChatHistory()
 end
 
+local BUFFER_DRAIN_CHILI_CAP = 500
+local BUFFER_DRAIN_THROTTLE_FRAMES = 120
+
 function widget:Update()
 	local lobby = WG.LibLobby.lobby
 	local isLobbyVisible = WG.Chobby.interfaceRoot.GetLobbyInterfaceHolder().visible
@@ -178,6 +181,10 @@ function widget:Update()
 	_G._freezeDebugInvalidationUnique = setmetatable({}, { __mode = "k" })
 	_G._freezeDebugInvalidationUniqueCount = 0
 	_G._freezeDebugInvalidationHotspots = {}
+
+	-- Proactively cap Chili UI updates during buffer drain to prevent freeze
+	_G._freezeDebugMaxChiliUpdates = BUFFER_DRAIN_CHILI_CAP
+	_G._freezeDebugThrottleChiliUpdateFrames = BUFFER_DRAIN_THROTTLE_FRAMES
 
 	-- Compact buffer once before draining starts (removes redundant commands)
 	if lobby.commandBuffer and lobby.bufferExecutionPos == 0 then
@@ -199,9 +206,15 @@ function widget:Update()
 	local cacheHits = _G._freezeDebugCacheHits or 0
 	local cacheMisses = _G._freezeDebugCacheMisses or 0
 	Spring.Echo("[Command Buffering] Processed " .. repetitions .. " cmds in " .. string.format("%.3f", processTime) .. "s, " .. invalidationCount .. " UI invalidations (" .. uniqueInvalidationCount .. " unique), listener cache hits=" .. cacheHits .. " misses=" .. cacheMisses)
+
+	local hasMoreCommands = lobby.commandsInBuffer and (lobby.commandsInBuffer > 0)
+	if not hasMoreCommands then
+		-- Buffer drained; clear throttling
+		_G._freezeDebugMaxChiliUpdates = nil
+		_G._freezeDebugThrottleChiliUpdateFrames = 0
+	end
 	if invalidationCount > 500 then
-		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500); throttling Chili updates to 500 per frame")
-		_G._freezeDebugMaxChiliUpdates = 500
+		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500); throttling Chili updates to " .. BUFFER_DRAIN_CHILI_CAP .. " per frame")
 		_G._freezeDebugThrottleChiliUpdateFrames = math.max(_G._freezeDebugThrottleChiliUpdateFrames or 0, 60)
 		local hotspotList = {}
 		local hotspots = _G._freezeDebugInvalidationHotspots or {}
@@ -218,5 +231,5 @@ function widget:Update()
 	_G._freezeDebugCacheHits = 0
 	_G._freezeDebugCacheMisses = 0
 
-	lobby.bufferCommandsEnabled = lobby.commandsInBuffer and (lobby.commandsInBuffer > 0)
+	lobby.bufferCommandsEnabled = hasMoreCommands
 end
