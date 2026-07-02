@@ -74,6 +74,35 @@ end
 
 local CMD_PER_UPDATE = 14
 
+local _drainLabel
+
+local function ShowDrainFeedback(lobby)
+	if not _drainLabel then
+		local holder = WG.Chobby.interfaceRoot.GetLobbyInterfaceHolder()
+		_drainLabel = Label:New {
+			name = "drainFeedbackLabel",
+			x = "1.75%",
+			y = "95%",
+			width = "20%",
+			height = "5%",
+			parent = holder,
+			objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
+			caption = "Catching up...",
+			align = "left",
+			valign = 'bottom',
+		}
+		_drainLabel:Hide()
+	end
+	_drainLabel:Show()
+	_drainLabel:BringToFront()
+end
+
+local function HideDrainFeedback()
+	if _drainLabel then
+		_drainLabel:Hide()
+	end
+end
+
 -- Commands where only the last message per key matters.
 -- During a 30-minute game, hundreds of redundant CLIENTSTATUS/UPDATEBATTLEINFO
 -- accumulate in the buffer. Compacting keeps only the last occurrence per key,
@@ -193,6 +222,9 @@ function widget:Update()
 		Spring.Echo("[Command Buffering] CompactBuffer took " .. string.format("%.3f", Spring.DiffTimers(Spring.GetTimer(), t0)) .. "s")
 	end
 
+	-- Show feedback if there are commands to process
+	ShowDrainFeedback(lobby)
+
 	local repetitions = 0
 	local startTime = Spring.GetTimer()
 	while Spring.DiffTimers(Spring.GetTimer(), startTime) < 0.05 and lobby:ProcessBuffer() do
@@ -212,6 +244,7 @@ function widget:Update()
 		-- Buffer drained; clear throttling
 		_G._freezeDebugMaxChiliUpdates = nil
 		_G._freezeDebugThrottleChiliUpdateFrames = 0
+		HideDrainFeedback()
 	end
 	if invalidationCount > 500 then
 		Spring.Echo("[Command Buffering] WARNING: UI invalidation count " .. invalidationCount .. " exceeds threshold (500); throttling Chili updates to " .. BUFFER_DRAIN_CHILI_CAP .. " per frame")
